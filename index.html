@@ -99,6 +99,13 @@ main{padding-top:14px;padding-bottom:140px}
 input.bad{border-color:var(--bad)!important}
 .sec-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 .card.sec{overflow:hidden}
+.pbar{height:4px;background:var(--line);border-radius:2px;margin:8px 0 2px;overflow:hidden}
+.pbar i{display:block;height:100%;width:0;background:#1e9e5a;border-radius:2px;transition:width .45s cubic-bezier(.2,.7,.2,1)}
+@media (prefers-reduced-motion:reduce){.pbar i{transition:none}}
+.igrip{width:30px;flex:none;border:0;background:none;color:var(--muted);font-size:18px;touch-action:none;cursor:grab;padding:6px 0}
+.item.drag{background:var(--card);box-shadow:0 6px 18px rgba(0,0,0,.25);position:relative;z-index:2}
+.x.sm{font-size:13px;padding:6px 5px}
+.sumrow{display:flex;gap:10px;align-items:center;justify-content:space-between}.sumrow .msg{margin:0}
 .paid{background:#1e9e5a;color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:5px;flex:none}.paid[hidden]{display:none}
 .ext{white-space:pre-wrap;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;user-select:text;-webkit-user-select:text}
 .plan{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
@@ -167,7 +174,7 @@ input.bad{border-color:var(--bad)!important}
 
 /* bottom bar */
 .bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--navy);color:#fff;padding-bottom:env(safe-area-inset-bottom,0px)}
-.metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:10px;padding-bottom:10px}
+.metrics{display:grid;grid-template-columns:1fr;gap:12px;padding-top:10px;padding-bottom:10px}
 .metrics small{display:block;font-size:10.5px;letter-spacing:.09em;color:var(--navy-text);font-weight:600}
 .metrics b{font-size:21px;font-variant-numeric:tabular-nums}
 .metrics b.pos{color:var(--on-navy-good)} .metrics b.neg{color:var(--on-navy-bad)}
@@ -247,7 +254,6 @@ body{margin:0}img{max-width:100%}[hidden]{display:none!important}
   <footer class="bottom">
     <div class="wrap metrics">
       <div><small>LEFT OVER (BUDGETED)</small><b id="mBud">--</b></div>
-      <div><small>LEFT OVER (ACTUAL)</small><b id="mAct">--</b></div>
     </div>
   </footer>
 </div>
@@ -442,6 +448,8 @@ function sectionCard(sec){
     h('div',{class:'sec-head'},
       h('input',{type:'text',value:sec.title,dataset:{f:'title'},'aria-label':'Section name',autocomplete:'off'}),
       h('span',{class:'pill'},sec.kind==='income'?'Income':sec.debt?'Debt':'Expenses'),
+      h('button',{class:'x faint sm',dataset:{act:'sec-up'},'aria-label':'Move section up'},'\u25B2'),
+      h('button',{class:'x faint sm',dataset:{act:'sec-down'},'aria-label':'Move section down'},'\u25BC'),
       h('button',{class:'x faint',dataset:{act:'rename-section'},'aria-label':'Rename section'},icon('pencil')),
       h('button',{class:'x',dataset:{act:'del-section'},'aria-label':'Delete section'},'\u00D7')));
   card.querySelector('input').value=sec.title;
@@ -449,12 +457,13 @@ function sectionCard(sec){
     const nameIn=h('input',{type:'text',dataset:{f:'name'},'aria-label':'Item name',autocomplete:'off'});nameIn.value=r.name;
     const budIn=h('input',{type:'text',inputmode:'decimal',dataset:{f:'bud'},'aria-label':'Budgeted amount',autocomplete:'off',placeholder:'0.00'});budIn.value=dollarText(r.amount);
     card.append(h('div',{class:'item',dataset:{rid:r.id}},
-      h('div',{class:'item-top'},nameIn,h('span',{class:'paid',dataset:{o:'paid'}},'PAID'),h('button',{class:'x',dataset:{act:'del-item'},'aria-label':'Delete item'},'×')),
+      h('div',{class:'item-top'},h('button',{class:'igrip','aria-label':'Drag to move '+(r.name||'item')},'\u2630'),nameIn,h('span',{class:'paid',dataset:{o:'paid'}},'PAID'),h('button',{class:'x',dataset:{act:'del-item'},'aria-label':'Delete item'},'×')),
       dueNote(sec,r),
       h('div',{class:'nums'},
         h('label',null,h('span',{class:'k'},'Budgeted'),budIn),
         h('div',null,h('span',{class:'k'},'Remaining'),h('span',{class:'v num',dataset:{o:'rem'}},'$0.00')),
-        h('button',{class:'iconbtn',dataset:{act:'view-item'},'aria-label':'Open item and its transactions',title:'Open item'},icon('search')))));}
+        h('button',{class:'iconbtn',dataset:{act:'view-item'},'aria-label':'Open item and its transactions',title:'Open item'},icon('search'))),
+      sec.kind==='income'?null:h('div',{class:'pbar','aria-hidden':'true'},h('i',{dataset:{o:'pfill'}}))));}
   card.append(h('div',{class:'sec-foot'},
     h('button',{class:'btn small',dataset:{act:'add-item'}},sec.kind==='income'?'+ Add income source':sec.debt?'+ Add debt':'+ Add item')));
   card.append(h('div',{class:'totstrip'},
@@ -476,7 +485,8 @@ function updateComputed(){
       const b=parseNum(r.amount);
       if(row){
         $('[data-f=bud]',row).classList.toggle('bad',isNaN(b));
-        $('[data-o=paid]',row).hidden=!(!inc&&!isNaN(b)&&b!==0&&round2(b-act)===0);}
+        $('[data-o=paid]',row).hidden=!(!inc&&!isNaN(b)&&b!==0&&round2(b-act)===0);
+        const pf=$('[data-o=pfill]',row);if(pf)pf.style.width=(!isNaN(b)&&b>0?Math.max(0,Math.min(1,act/b))*100:0)+'%';}
       if(isNaN(b)){ok=false;if(row){const e=$('[data-o=rem]',row);e.textContent='--';e.classList.remove('neg');}}
       else{bt+=b;if(row){const e=$('[data-o=rem]',row);e.textContent=money(round2(b-act));e.classList.toggle('neg',!inc&&b-act<0);}}}
     if(inc)ia+=at;else sa+=at;
@@ -486,9 +496,8 @@ function updateComputed(){
       $('[data-o=ta]',card).textContent=money(round2(at));
       const tr=$('[data-o=tr]',card);tr.textContent=ok?money(round2(bt-at)):'--';
       tr.classList.toggle('neg',ok&&!inc&&bt-at<0);}}
-  const mb=$('#mBud'),ma=$('#mAct');
-  if(allOk){const left=round2(ib-sb);mb.textContent=money(left);mb.className='num '+(left>=0?'pos':'neg');}else{mb.textContent='--';mb.className='num';}
-  const al=round2(ia-sa);ma.textContent=money(al);ma.className='num '+(al>=0?'pos':'neg');}
+  const mb=$('#mBud');
+  if(allOk){const left=round2(ib-sb);mb.textContent=money(left);mb.className='num '+(left>=0?'pos':'neg');}else{mb.textContent='--';mb.className='num';}}
 
 /* ----- transactions page ----- */
 function visibleTxns(){
@@ -539,8 +548,13 @@ function planItems(){
   for(const sec of curSections())for(const r of sec.rows){
     const type=sec.kind==='income'?'Income':sec.debt?'Debt':'Expense';
     const iso=validDue(r.due)?r.due:'',name=(r.name||'').trim()||'(no name)',parts=splits[r.id];
-    if(parts&&parts.length)parts.forEach((q,n)=>{const v=parseNum(q.amount);out.push({id:r.id+'#'+n,base:r.id,name:`${name} (${n+1} of ${parts.length})`,type,date:validDue(q.date)?q.date:iso,amount:isNaN(v)?0:v});});
-    else{const v=parseNum(r.amount);out.push({id:r.id,base:r.id,name,type,date:iso,amount:isNaN(v)?0:v});}}
+    const alloc=round2(curBudget().transactions.filter(t=>t.item_id===r.id).reduce((n,t)=>n+t.amount,0));
+    if(parts&&parts.length){ // what is allocated pays the earliest part first, whatever day the bank dated it
+      const dates=parts.map(q=>validDue(q.date)?q.date:iso),paid=new Set();let run=0;
+      parts.map((_,n)=>n).sort((a,b)=>(dates[a]||'9999').localeCompare(dates[b]||'9999')||a-b).forEach(n=>{
+        const v=parseNum(parts[n].amount)||0;run+=v;if(type!=='Income'&&v!==0&&alloc>=round2(run))paid.add(n);});
+      parts.forEach((q,n)=>{const v=parseNum(q.amount);out.push({id:r.id+'#'+n,base:r.id,name:`${name} (${n+1} of ${parts.length})`,type,date:dates[n],amount:isNaN(v)?0:v,paid:paid.has(n)});});}
+    else{const v=parseNum(r.amount),amt=isNaN(v)?0:v;out.push({id:r.id,base:r.id,name,type,date:iso,amount:amt,paid:type!=='Income'&&amt!==0&&round2(alloc-amt)===0});}}
   return out;}
 function defaultPlanOrder(items){ // income with no pay date first, then by date (pay before bills on the same day)
   const key=(it,i)=>(it.type==='Income'&&!it.date)?[0,'',0,i]:[1,it.date||'9999-99-99',it.type==='Income'?0:1,i];
@@ -564,7 +578,7 @@ function planningView(){
     list.append(h('div',{class:'prow'+(it.type==='Income'?' inc':''),dataset:{pid:it.id}},
       h('button',{class:'grip','aria-label':'Drag to move '+it.name},'☰'),
       h('button',{class:'pmain',dataset:{act:'split',base:it.base}},
-        h('span',{class:'l'},h('span',{class:'d'},it.name),h('span',{class:'m'},it.type+(it.date?'  ·  '+fmtDate(it.date):''))),
+        h('span',{class:'l'},h('span',{class:'d'},it.name,it.paid?h('span',{class:'paid',style:'margin-left:6px'},'PAID'):null),h('span',{class:'m'},it.type+(it.date?'  ·  '+fmtDate(it.date):''))),
         h('span',{class:'r'},h('span',{class:'k'},it.type==='Income'?'Income':'Budgeted'),h('span',{class:'num'},(it.type==='Income'?'+':'')+money(it.amount)))),
       h('span',{class:'prem'},h('span',{class:'k'},'Remaining'),h('span',{class:'v num',dataset:{o:'prem'}},''))));}
   frag.append(list);
@@ -803,7 +817,11 @@ function itemSheet(itemId){
       di.addEventListener('change',()=>{rowObj.due=di.value;setDueNote(itemId,rowObj,isInc);markDirty();});
       dueBox=h('label',{class:'f'},h('span',{class:'k'},isInc?'Pay date':'Due date'),di);}
     return h('div',null,h('h3',null,name),
-      h('p',{class:'msg num'},`${list.length} transaction(s)  \u00B7  Actual ${money(round2(total))}`),
+      h('div',{class:'sumrow'},h('p',{class:'msg num'},`${list.length} transaction(s)  \u00B7  Actual ${money(round2(total))}`),
+        rowObj?h('button',{class:'btn small',onclick:()=>{
+          rowObj.amount=round2(total).toFixed(2);
+          const el=document.querySelector(`[data-rid="${itemId}"] [data-f=bud]`);if(el)el.value=dollarText(rowObj.amount);
+          updateComputed();markDirty();toast('Budgeted set to '+money(round2(total)));}},'Match actual'):null),
       dueBox,debtBox,
       rowObj?h('div',{class:'dbox'},h('h4',null,'Payment plan'),h('p',{class:'msg'},planText(itemId)),
         h('button',{class:'btn small',onclick:()=>splitSheet(itemId)},'Plan payments...')):null,
@@ -836,6 +854,10 @@ async function addSection(){
   if(!res)return;
   curSections().push({id:uid(),title:res.title,kind:res.kind,debt:!!res.debt,rows:[{id:uid(),name:'New item',amount:'',due:'',...(res.debt?{balance:'',min_payment:'',rate:''}:{})}]});
   markDirty();render();}
+function moveSection(sid,step){
+  const a=curSections(),i=a.findIndex(s=>s.id===sid),j=i+step;if(i<0||j<0||j>=a.length)return;
+  a.splice(j,0,a.splice(i,1)[0]);markDirty();render();
+  const el=document.querySelector(`[data-sid="${sid}"]`);if(el)el.scrollIntoView({block:'nearest'});}
 async function deleteSection(sid){
   const sec=curSections().find(s=>s.id===sid);if(!sec)return;
   const ids=new Set(sec.rows.map(r=>r.id));const n=curBudget().transactions.filter(t=>ids.has(t.item_id)).length;
@@ -844,7 +866,8 @@ async function deleteSection(sid){
 async function deleteItem(sid,rid){
   const sec=curSections().find(s=>s.id===sid);if(!sec)return;
   const n=curBudget().transactions.filter(t=>t.item_id===rid).length;
-  if(n&&!await confirmSheet('Delete item',`This item has ${n} transaction(s). They will show as (removed item).`,'Delete',true))return;
+  const row=sec.rows.find(r=>r.id===rid);
+  if(!await confirmSheet('Delete item',`Delete "${(row&&row.name)||'(unnamed item)'}" from ${sec.title}?`+(n?`\n\nIt has ${n} transaction(s); they will show as (removed item).`:'')+`\n\nThis can't be undone.`,'Delete',true))return;
   sec.rows=sec.rows.filter(r=>r.id!==rid);markDirty();render();}
 function findRow(sid,rid){const s=curSections().find(x=>x.id===sid);return s&&{sec:s,row:s.rows.find(r=>r.id===rid)};}
 
@@ -1033,6 +1056,29 @@ main.addEventListener('change',e=>{
   const t=e.target,f=t.dataset.f;
   if(f==='bud'||ROW_EXTRA.includes(f))updateComputed();
   if(f==='sel'){const id=t.closest('[data-tid]').dataset.tid;if(t.checked)selected.add(id);else selected.delete(id);renderMain();}});
+/* drag items up or down inside their section (grab the handle; the page scrolls near the edges) */
+let idrag=null;
+function idragPlace(){
+  const {item,card}=idrag;
+  const others=[...card.children].filter(c=>c.classList.contains('item')&&c!==item);
+  let before=null;
+  for(const o of others){const r=o.getBoundingClientRect();if(idrag.y<r.top+r.height/2){before=o;break;}}
+  const target=before||card.querySelector('.sec-foot');
+  if(item.nextElementSibling!==target)card.insertBefore(item,target);}
+main.addEventListener('pointerdown',e=>{
+  const g=e.target.closest('.igrip');if(!g)return;
+  e.preventDefault();const item=g.closest('.item'),card=item.closest('[data-sid]');
+  g.setPointerCapture(e.pointerId);item.classList.add('drag');
+  idrag={item,card,y:e.clientY,timer:setInterval(()=>{
+    if(idrag.y<110)window.scrollBy(0,-7);else if(idrag.y>innerHeight-130)window.scrollBy(0,7);else return;idragPlace();},35)};});
+main.addEventListener('pointermove',e=>{if(!idrag)return;idrag.y=e.clientY;idragPlace();});
+function idragEnd(){
+  if(!idrag)return;clearInterval(idrag.timer);idrag.item.classList.remove('drag');
+  const sec=curSections().find(s=>s.id===idrag.card.dataset.sid);
+  if(sec){const ids=[...idrag.card.querySelectorAll('.item')].map(x=>x.dataset.rid);
+    sec.rows.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));markDirty();}
+  idrag=null;}
+main.addEventListener('pointerup',idragEnd);main.addEventListener('pointercancel',idragEnd);
 main.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const act=b.dataset.act,card=b.closest('[data-sid]'),row=b.closest('[data-rid]'),tx=b.closest('[data-tid]');
@@ -1041,6 +1087,8 @@ main.addEventListener('click',e=>{
     case 'options':optionsSheet();break;
     case 'rename-section':{const el=card.querySelector('[data-f=title]');el.focus();el.select();break;}
     case 'del-section':deleteSection(card.dataset.sid);break;
+    case 'sec-up':moveSection(card.dataset.sid,-1);break;
+    case 'sec-down':moveSection(card.dataset.sid,1);break;
     case 'add-item':{const s=curSections().find(x=>x.id===card.dataset.sid);const r={id:uid(),name:'New item',amount:'',due:''};if(s.debt)Object.assign(r,{balance:'',min_payment:'',rate:''});s.rows.push(r);markDirty();render();
       const el=document.querySelector(`[data-rid="${r.id}"] [data-f=name]`);if(el){el.focus();el.select();}break;}
     case 'del-item':deleteItem(card.dataset.sid,row.dataset.rid);break;
